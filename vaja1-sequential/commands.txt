@@ -1,0 +1,98 @@
+KOMANDE ZA DEMONSTRACIJU (Ubuntu terminal)
+Kopiraj red po red. Redovi sa # su samo napomene.
+
+
+=== 1. ULAZAK U FOLDER ===
+
+cd "/mnt/c/Users/KORISNIK/Desktop/3. godina/1. semestar/Paralelno in porazdeljeno racunanje/vaja"
+
+ls
+
+
+=== 2. PREVODJENJE ===
+
+mpic++ nal1.cpp -o nal1
+
+
+=== 3. PRIMER IZ ZADATKA (3x3) ===
+# Ocekivano: Rezultat: 5400
+
+cat primer.txt
+
+mpirun -n 2 ./nal1 < primer.txt
+
+
+=== 4. JEDINICNA MATRICA 1000x1000 ===
+# Ocekivano: Rezultat: 2
+
+head -n 1 v1000.txt
+
+wc -l v1000.txt
+
+mpirun -n 2 ./nal1 < v1000.txt
+
+
+=== 5. SLUCAJNA MATRICA U GRANICAMA (1000x1000) ===
+# Ocekivano: decimalni broj, svaki put drugaciji
+
+python3 gen.py 1000 omejen > omejen1000.txt
+
+mpirun -n 2 ./nal1 < omejen1000.txt
+
+
+=== 6. MATRICA PREKO GRANICE (1000x1000) ===
+# Ocekivano: Napaka: vsota neke vrstice ali stolpca presega mejo 2.03073 ...
+# Duza poruka od mpirun posle toga je normalna.
+
+python3 gen.py 1000 rand > rand1000.txt
+
+mpirun -n 2 ./nal1 < rand1000.txt
+
+
+=== 7. NEISPRAVAN UNOS ===
+# Ocekivano: Napaka: neveljavna velikost matrike N.
+
+mpirun -n 2 ./nal1 < bad.txt
+
+# Ocekivano: Napaka: neveljaven ali manjkajoc element matrike (indeks 5).
+
+mpirun -n 2 ./nal1 < bad2.txt
+
+
+=== 8. POGRESAN BROJ PROCESA ===
+# Ocekivano: Napaka: program je treba zagnati z natanko 2 procesoma ...
+
+mpirun -n 1 ./nal1 < primer.txt
+
+
+=== 9. NOVA MATRICA - UNOS U TERMINALU ===
+# Pokreni komandu, pa ukucaj N i redove matrice (Enter posle svakog reda).
+# Program ne ispisuje poruku dok ceka unos. Prekid: Ctrl+C
+# Primer unosa (Ocekivano: Rezultat: 45):
+#   2
+#   1 2
+#   3 4
+
+mpirun -n 2 ./nal1
+
+
+=== 10. NOVA MATRICA - PREKO FAJLA ===
+# U nano: upisi matricu, pa Ctrl+O, Enter, Ctrl+X
+
+nano nova.txt
+
+mpirun -n 2 ./nal1 < nova.txt
+
+
+=== 11. NOVA VELIKA MATRICA (npr. 2000x2000) ===
+# Broj 2000 mozes promeniti.
+
+python3 gen.py 2000 omejen > nova2000.txt
+
+mpirun -n 2 ./nal1 < nova2000.txt
+
+
+NAPOMENE ZA UNOS:
+- Prvi broj je N, a posle njega tacno N*N brojeva.
+- Decimalni brojevi idu sa tackom: 1.5, ne 1,5
+- Brojevi se odvajaju razmakom.
