@@ -1,0 +1,131 @@
+KOMANDE ZA DEMONSTRACIJU N02-MPI_2 (Ubuntu terminal)
+Kopiraj red po red. Redovi sa # su samo napomene.
+Posle svake greske mpirun ispise dugu poruku (crtice, "Primary job ...") - to je normalno.
+
+MODEL: gospodar-delavec. Proces 0 cita tekst, grupise ga u blokove od N vrstica
+(N zadajes ti pri pokretanju, podrazumevano 2) i svaki blok salje sa MPI_Send
+jednom radnom procesu, koji nad tim blokom pozove sve 3 funkcije (f1, f2, f3).
+Poziv: mpirun -np P ./mpi_vaja2 [datoteka] [vrstic_na_blok]
+Treba najmanje 2 procesa (1 gospodar + bar 1 radnik).
+
+
+=== 1. ULAZAK U FOLDER ===
+
+cd "/mnt/c/Users/KORISNIK/Desktop/3. godina/1. semestar/Paralelno in porazdeljeno racunanje/vaja2"
+
+ls
+
+
+=== 2. PREVODJENJE ===
+
+mpicc -O2 -o mpi_vaja2 mpi_vaja2.c
+
+gcc -O2 -o generator generator.c
+
+
+=== 3. MALI PRIMER, BLOK OD 2 VRSTICE (rucno proverljiv) ===
+# Fajl ima 2 vrstice, pa je to tacno jedan blok od 2 vrstice.
+# Vrstica 1 "Danes je lep dan": f1 = 5 (Danes), f2 = 5, f3 = 3  -> 13
+# Vrstica 2 "MPI je super":     f1 = 5 (super), f2 = 4, f3 = 2  -> 11
+# Ocekivano: SKUPNA VSOTA f1 + f2 + f3 = 24
+
+printf "Danes je lep dan\nMPI je super\n" > primer.txt
+
+mpirun -np 3 ./mpi_vaja2 primer.txt 2
+
+
+=== 4. VELICINA BLOKA JE UNOS (isti rezultat, razni blokovi) ===
+# Pokazuje da ti biras koliko vrstica ide u jedan blok. Rezultat je uvek isti 24.
+
+mpirun -np 3 ./mpi_vaja2 primer.txt 1
+
+mpirun -np 3 ./mpi_vaja2 primer.txt 5
+
+
+=== 5. GLAVNI TEST: 1 GB TEKSTA ===
+# Fajl ide u /tmp (brze nego /mnt/c). Generator je deterministican.
+# Ocekivano za svaki poziv:
+#   Vrstic:          11363378
+#   Vsota f1:        152928912
+#   Vsota f2:        183550782
+#   Vsota f3:        107934761
+#   SKUPNA VSOTA f1 + f2 + f3 = 444414455
+# Blok=1000 je brz (manji broj vecih poruka). Blok=2 radi isto, malo sporije.
+
+./generator /tmp/vhod.txt 1024
+
+ls -lh /tmp/vhod.txt
+
+mpirun -np 4 ./mpi_vaja2 /tmp/vhod.txt 1000
+
+mpirun --oversubscribe -np 8 ./mpi_vaja2 /tmp/vhod.txt 1000
+
+mpirun -np 4 ./mpi_vaja2 /tmp/vhod.txt 2
+
+
+=== 6. UNOS PREKO STDIN (cin) ===
+# Crtica "-" znaci: citaj sa stdin. Iza nje ide velicina bloka. Ocekivano: 24
+
+mpirun -np 3 ./mpi_vaja2 - 2 < primer.txt
+
+
+=== 7. GRESKE PRI UNOSU ===
+# Ocekivano: Napaka: program je treba zagnati z vsaj 2 procesoma (mpirun -np 2 ...).
+
+mpirun -np 1 ./mpi_vaja2 primer.txt 2
+
+# Ocekivano: Napaka: ne morem odpreti datoteke 'nema.txt'.
+
+mpirun -np 3 ./mpi_vaja2 nema.txt 2
+
+# Ocekivano: Napaka: vhod je prazen.
+
+: > /tmp/prazen.txt
+
+mpirun -np 3 ./mpi_vaja2 /tmp/prazen.txt 2
+
+# Ocekivano: Napaka: vrstic na blok mora biti vsaj 1.
+
+mpirun -np 3 ./mpi_vaja2 primer.txt 0
+
+# Ocekivano: Napaka: prevec argumentov. Uporaba: mpirun -np P ./mpi_vaja2 [datoteka] [vrstic_na_blok]
+
+mpirun -np 3 ./mpi_vaja2 primer.txt 2 visak
+
+
+=== 8. NOV TEKST - UNOS U TERMINALU ===
+# Pokreni komandu, ukucaj vrstice (Enter posle svake), pa Ctrl+D za kraj unosa.
+# "-" = citaj sa stdin, "2" = blok od 2 vrstice.
+
+mpirun -np 3 ./mpi_vaja2 - 2
+
+
+=== 9. CISCENJE NA KRAJU ===
+
+rm -f /tmp/vhod.txt /tmp/prazen.txt
+
+
+STA DA KAZES NA ODBRANI:
+- Ovo je model GOSPODAR-DELAVEC (master-worker). Proces 0 je gospodar: cita
+  tekst i grupise ga u blokove od N vrstica. N je UNOS (drugi argument), pa ti
+  biras koliko velike blokove hoces; podrazumevano je 2.
+- Svaki blok gospodar posalje sa MPI_Send jednom radniku (krozno: radnik 1, 2,
+  ..., P-1, pa opet 1). Radnik ga primi sa MPI_Recv i nad tim blokom pozove sve
+  3 funkcije (f1, f2, f3) za svaku vrsticu u bloku, pa sabira delne vsote.
+- GDE SE STA DESAVA U KODU (mpi_vaja2.c):
+    * grupisanje vrstica u blok i slanje:  funkcija dodaj_vrstico (MPI_Send)
+    * radnik prima blok i obradjuje ga:    petlja u else grani (MPI_Recv +
+                                           obdelaj_blok)
+    * poziv sve 3 funkcije nad blokom:     funkcija obdelaj_blok
+- Paralelizam: razliciti blokovi se obradjuju na razlicitim procesima
+  istovremeno (radnik 1 racuna svoj blok dok radnik 2 racuna svoj).
+- Zasto najmanje 2 procesa: treba bar 1 gospodar + 1 radnik.
+- Na kraju MPI_Reduce(MPI_SUM) sabere delne vsote svih radnika na proces 0.
+  Gospodar prispeva 0 (on samo deli posao).
+- Vreme se meri sa MPI_Wtime (ukupno vreme algoritma).
+- Rezultat je isti bez obzira na velicinu bloka i broj procesa (zbrajanje je
+  komutativno). Veci blok = manje poruka = brze; blok od 2 = vise sitnih poruka.
+- f1 racunam po vrstici pa sabiram (najduza rec se gleda unutar vrstice), zato
+  je ukupan rezultat isti kao u prvoj verziji: 444414455.
+- Pretpostavke: rec = niz znakova izmedju razmaka/tabova; samoglasnici su
+  a, e, i, o, u (mala i velika); f3 broji samo razmake (' '), ne tabove.
