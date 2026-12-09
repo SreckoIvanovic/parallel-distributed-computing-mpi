@@ -1,0 +1,140 @@
+KOMANDE ZA N03-MPI_3 (N01 distribuirano na DVA racunara, preko Tailscale)
+Ovo je ono sto je STVARNO uradjeno (9.12.2026), rekonstruisano iz istorije komandi.
+Redovi sa # su napomene. Terminali su Ubuntu (WSL), osim gde pise PowerShell.
+
+Oznake:
+  SRECKO = glavni laptop (ASUS), rank 0, tu se ISPISUJE rezultat
+  NODE1   = drugi laptop (Lenovo), rank 1
+  (n03-worker = Tailscale ime SRECKO, <node0-ip>)
+  (n03-node1   = Tailscale ime NODE1,   <node1-ip>, korisnik na NODE1: node1)
+
+Napomena: WSL "mirrored networking" NE koristiti - na SRECKO ruši mpirun
+(visi cak i `mpirun -np 1 hostname`). Ako postoji C:\Users\KORISNIK\.wslconfig
+sa networkingMode=mirrored, obrisi/preimenuj ga i uradi `wsl --shutdown` (PowerShell).
+
+
+##############################################################
+# DEO A: PRIPREMA (jednom, na OBA laptopa, u Ubuntu-u)
+##############################################################
+
+=== A1. Alati (isti Ubuntu 24.04 => Open MPI 4.1.6 na oba) ===
+
+sudo apt update
+sudo apt install -y build-essential openmpi-bin libopenmpi-dev openssh-server
+mpirun --version
+# Ocekivano: mpirun (Open MPI) 4.1.6  -> mora biti ISTO na oba laptopa
+
+
+=== A2. Tailscale (na OBA; oba moraju biti u ISTOJ Tailscale mrezi) ===
+
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up --hostname=n03-worker --accept-dns=false      # na SRECKO
+sudo tailscale up --hostname=n03-node1 --accept-dns=false        # na NODE1
+# Ispisace link za prijavu - otvori ga u browseru.
+
+tailscale status
+tailscale ip -4
+# Ocekivano: SRECKO <node0-ip>, NODE1 <node1-ip>
+
+tailscale ping <node1-ip>
+# (sa SRECKO) mora odgovoriti. Ako pise "via DERP" ide preko releja (sporije).
+
+
+=== A3. SSH bez lozinke SRECKO -> NODE1 ===
+# Na NODE1 mora raditi SSH server:
+sudo systemctl start ssh
+
+# Na SRECKO:
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_n03 -C "N03-MPI-SRECKO"
+ssh-copy-id -i ~/.ssh/id_ed25519_n03.pub node1@<node1-ip>
+ssh -i ~/.ssh/id_ed25519_n03 -o BatchMode=yes node1@<node1-ip> hostname
+
+nano ~/.ssh/config
+# sadrzaj:
+#   Host n03-node1 <node1-ip>
+#       HostName <node1-ip>
+#       User node1
+#       IdentityFile ~/.ssh/id_ed25519_n03
+#       IdentitiesOnly yes
+#       BatchMode yes
+chmod 600 ~/.ssh/config
+
+ssh n03-node1 hostname
+# Ocekivano: NODE1 (bez pitanja za lozinku)
+
+
+##############################################################
+# DEO B: PROGRAM I ULAZ (na SRECKO)
+##############################################################
+
+=== B1. Hostfile ===
+
+cd "/mnt/c/Users/KORISNIK/Desktop/3. godina/1. semestar/Paralelno in porazdeljeno racunanje/vaja3"
+
+cat > hosts <<'EOF'
+localhost slots=1
+<node1-ip> slots=1
+EOF
+cat hosts
+
+
+=== B2. Prvi dokaz: hostname na oba cvora ===
+
+mpirun --hostfile hosts --map-by node --rank-by node \
+  --mca oob_tcp_if_include tailscale0 --mca btl_tcp_if_include tailscale0 \
+  --display-map -np 2 hostname
+# Ocekivano: izlaz Srecko i NODE1 (dva razlicita imena) + mapa procesa
+
+
+=== B3. Prevodjenje i prenos programa na ISTU putanju na oba ===
+
+mkdir -p /tmp/n03-srecko
+mpic++ -std=c++17 -O2 nal1.cpp -o /tmp/n03-srecko/program
+ssh n03-node1 'mkdir -p /tmp/n03-srecko'
+scp /tmp/n03-srecko/program n03-node1:/tmp/n03-srecko/program
+
+
+=== B4. Ulaz (samo na SRECKO - ulaz cita samo rank 0) ===
+
+python3 gen.py 1000 ident > /tmp/n03-srecko/vhod1000.txt
+# jedinicna matrica 1000x1000 -> ocekivano Rezultat: 2
+
+
+##############################################################
+# DEO C: GLAVNO POKRETANJE (SRECKO, rezultat se ispisuje ovde)
+##############################################################
+
+=== C1. N01 distribuirano ===
+# Ovo je komanda iz snimka. Matrica se salje preko Tailscale-a (8 MB), pa
+# do prvog ispisa moze proci oko minut - normalno.
+# Na NODE1 moze u drugom terminalu da radi:
+#   watch -n 0.1 'hostname; date; ps -eo pid,ppid,pcpu,etime,args | grep -E "[o]rted|[.]/program"'
+
+# Pokreni IZ foldera vaja3 (tu je fajl "hosts"); --wdir je /tmp/n03-srecko gde su
+# program i vhod1000.txt (relativne putanje ./program i vhod1000.txt vaze tamo).
+cd "/mnt/c/Users/KORISNIK/Desktop/3. godina/1. semestar/Paralelno in porazdeljeno racunanje/vaja3"
+
+timeout -k 5s 120s mpirun --hostfile hosts \
+  --map-by node --rank-by node \
+  --mca oob_tcp_if_include tailscale0 \
+  --mca btl_tcp_if_include tailscale0 \
+  --display-map --stdin none --wdir /tmp/n03-srecko \
+  -np 2 bash -c '
+      if [ "$OMPI_COMM_WORLD_RANK" = "0" ]; then
+          exec ./program < vhod1000.txt
+      else
+          exec ./program
+      fi'
+
+
+##############################################################
+# STA RECI NA ODBRANI
+##############################################################
+# - Dva fizicka laptopa (ASUS Srecko + Lenovo NODE1), ne VM na jednom cvoru.
+# - WSL2 je iza NAT-a, mirrored networking je slomio mpirun, pa smo koristili
+#   Tailscale: tailscale0 sa 100.x adresama, MPI ide samo preko njega.
+# - rank 0 (Srecko) cita matricu i racuna f1, salje MPI_Bcast, rank 1 (NODE1)
+#   racuna f2 istovremeno, MPI_Reduce(MPI_SUM) skuplja rezultat na rank 0.
+# - --stdin none + bash -c: samo rank 0 cita ulaz iz fajla.
+# - --display-map pokazuje rank 0 na Srecko, rank 1 na <node1-ip> (NODE1).
+# - Cas algoritma se meri posle MPI_Barrier (bez prenosa matrice), zato je ~2 ms.
