@@ -1,0 +1,43 @@
+PRIPREMA DRUGOG LAPTOPA (Windows 11) ZA N03-MPI_3
+Cilj: iste verzije kao na glavnom laptopu, da MPI radi izmedju dva racunara.
+
+VERZIJE (moraju se poklapati sa glavnim laptopom):
+  - Windows 11            (bilo koja - ima mirrored networking)
+  - WSL2
+  - Ubuntu 24.04 LTS      (BITNO: ne 22.04! 24.04 nosi Open MPI 4.1.6)
+  - Open MPI 4.1.6        (paketi openmpi-bin, libopenmpi-dev)
+  - openssh-server
+  - build-essential       (g++/gcc za mpic++)
+
+
+=== 1. INSTALIRAJ WSL2 + Ubuntu 24.04 (PowerShell kao Administrator) ===
+
+wsl --install -d Ubuntu-24.04
+
+# Restartuj racunar ako trazi. Pri prvom pokretanju Ubuntu-a
+# postavi korisnicko ime i lozinku (zapamti ih).
+# (Ako "virtualization" nije ukljucen, ukljuci ga u BIOS-u - na Win11 je obicno vec.)
+
+
+=== 2. INSTALIRAJ ALATE (u Ubuntu terminalu) ===
+
+sudo apt update
+sudo apt install -y build-essential openmpi-bin libopenmpi-dev openssh-server
+
+
+=== 3. PROVERI VERZIJE (mora ovako da pise) ===
+
+mpirun --version
+# Ocekivano:  mpirun (Open MPI) 4.1.6     <-- mora 4.1.6
+
+lsb_release -a
+# Ocekivano:  Ubuntu 24.04 ...
+
+g++ --version
+# Ocekivano:  ispise verziju g++ (bilo koja je ok)
+
+
+NAPOMENA:
+Ovo je samo SKIDANJE/INSTALACIJA. Mreza se NE podesava preko WSL mirrored
+networking-a (na Srecko laptopu on ruši mpirun) nego preko Tailscale-a -
+vidi komande.txt, DEO A (A2 i A3).
