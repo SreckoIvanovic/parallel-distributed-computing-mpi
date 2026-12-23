@@ -103,29 +103,3 @@ mpirun -np 3 ./mpi_vaja2 - 2
 === 9. CISCENJE NA KRAJU ===
 
 rm -f /tmp/vhod.txt /tmp/prazen.txt
-
-
-STA DA KAZES NA ODBRANI:
-- Ovo je model GOSPODAR-DELAVEC (master-worker). Proces 0 je gospodar: cita
-  tekst i grupise ga u blokove od N vrstica. N je UNOS (drugi argument), pa ti
-  biras koliko velike blokove hoces; podrazumevano je 2.
-- Svaki blok gospodar posalje sa MPI_Send jednom radniku (krozno: radnik 1, 2,
-  ..., P-1, pa opet 1). Radnik ga primi sa MPI_Recv i nad tim blokom pozove sve
-  3 funkcije (f1, f2, f3) za svaku vrsticu u bloku, pa sabira delne vsote.
-- GDE SE STA DESAVA U KODU (mpi_vaja2.c):
-    * grupisanje vrstica u blok i slanje:  funkcija dodaj_vrstico (MPI_Send)
-    * radnik prima blok i obradjuje ga:    petlja u else grani (MPI_Recv +
-                                           obdelaj_blok)
-    * poziv sve 3 funkcije nad blokom:     funkcija obdelaj_blok
-- Paralelizam: razliciti blokovi se obradjuju na razlicitim procesima
-  istovremeno (radnik 1 racuna svoj blok dok radnik 2 racuna svoj).
-- Zasto najmanje 2 procesa: treba bar 1 gospodar + 1 radnik.
-- Na kraju MPI_Reduce(MPI_SUM) sabere delne vsote svih radnika na proces 0.
-  Gospodar prispeva 0 (on samo deli posao).
-- Vreme se meri sa MPI_Wtime (ukupno vreme algoritma).
-- Rezultat je isti bez obzira na velicinu bloka i broj procesa (zbrajanje je
-  komutativno). Veci blok = manje poruka = brze; blok od 2 = vise sitnih poruka.
-- f1 racunam po vrstici pa sabiram (najduza rec se gleda unutar vrstice), zato
-  je ukupan rezultat isti kao u prvoj verziji: 444414455.
-- Pretpostavke: rec = niz znakova izmedju razmaka/tabova; samoglasnici su
-  a, e, i, o, u (mala i velika); f3 broji samo razmake (' '), ne tabove.

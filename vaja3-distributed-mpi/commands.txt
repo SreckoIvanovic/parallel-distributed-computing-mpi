@@ -125,16 +125,3 @@ timeout -k 5s 120s mpirun --hostfile hosts \
       else
           exec ./program
       fi'
-
-
-##############################################################
-# STA RECI NA ODBRANI
-##############################################################
-# - Dva fizicka laptopa (ASUS Srecko + Lenovo NODE1), ne VM na jednom cvoru.
-# - WSL2 je iza NAT-a, mirrored networking je slomio mpirun, pa smo koristili
-#   Tailscale: tailscale0 sa 100.x adresama, MPI ide samo preko njega.
-# - rank 0 (Srecko) cita matricu i racuna f1, salje MPI_Bcast, rank 1 (NODE1)
-#   racuna f2 istovremeno, MPI_Reduce(MPI_SUM) skuplja rezultat na rank 0.
-# - --stdin none + bash -c: samo rank 0 cita ulaz iz fajla.
-# - --display-map pokazuje rank 0 na Srecko, rank 1 na <node1-ip> (NODE1).
-# - Cas algoritma se meri posle MPI_Barrier (bez prenosa matrice), zato je ~2 ms.
